@@ -102,7 +102,9 @@ public class MatchupRepository {
                          CASE WHEN extra_kind LIKE '%wide%' THEN 0 ELSE 1 END AS ball_faced,
                          CASE WHEN extra_kind LIKE '%wide%' OR extra_kind LIKE '%noball%'
                               THEN 0 ELSE 1 END AS legal_ball,
-                         CASE WHEN player_dismissed_id = batter_id AND extra_kind NOT LIKE '%noball%'
+                         -- Keep in sync with ScorecardCalculator.isBowlerWicket.
+                         CASE WHEN (player_dismissed_id IS NULL OR player_dismissed_id = batter_id)
+                              AND extra_kind NOT LIKE '%noball%'
                               AND (wicket_kind IN ('stumped', 'hitwicket') OR
                                    (wicket_kind IN ('bowled', 'caught', 'caughtandbowled', 'caught&bowled', 'lbw')
                                     AND extra_kind NOT LIKE '%wide%'))

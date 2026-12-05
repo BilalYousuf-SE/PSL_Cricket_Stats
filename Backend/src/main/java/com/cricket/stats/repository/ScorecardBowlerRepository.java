@@ -46,23 +46,21 @@ public interface ScorecardBowlerRepository extends JpaRepository<ScorecardBowler
             "ORDER BY sb.wickets DESC")
     List<ScorecardBowler> findByMatchIdWithDetails(@Param("matchId") Integer matchId);
 
-    // Get career bowling stats for a player
-    @Query("SELECT new com.cricket.stats.dto.BowlingStatsDTO(" +
-            "SUM(sb.wickets), SUM(sb.runsConceded), SUM(sb.maidens), " +
-            "MAX(sb.wickets), COUNT(sb)) " +
-            "FROM ScorecardBowler sb " +
-            "WHERE sb.player.id = :playerId")
-    BowlingStatsDTO getCareerBowlingStats(@Param("playerId") Long playerId);
-
-    // Get bowling stats for a player in a specific season
-    @Query("SELECT new com.cricket.stats.dto.BowlingStatsDTO(" +
-            "SUM(sb.wickets), SUM(sb.runsConceded), SUM(sb.maidens), " +
-            "MAX(sb.wickets), COUNT(sb)) " +
-            "FROM ScorecardBowler sb " +
+    @Query("SELECT sb FROM ScorecardBowler sb " +
             "JOIN sb.match m " +
             "WHERE sb.player.id = :playerId AND m.season.year = :year")
-    BowlingStatsDTO getBowlingStatsBySeason(@Param("playerId") Long playerId,
-                                            @Param("year") Integer year);
+    List<ScorecardBowler> findByPlayerIdAndSeasonYear(@Param("playerId") Long playerId,
+                                                      @Param("year") Integer year);
+
+    // Get career bowling stats for a player (overs converted via base-6 balls)
+    default BowlingStatsDTO getCareerBowlingStats(Long playerId) {
+        return BowlingStatsDTO.from(findByPlayerId(playerId));
+    }
+
+    // Get bowling stats for a player in a specific season
+    default BowlingStatsDTO getBowlingStatsBySeason(Long playerId, Integer year) {
+        return BowlingStatsDTO.from(findByPlayerIdAndSeasonYear(playerId, year));
+    }
 
     // Get top wicket takers in a season
     @Query("SELECT new com.cricket.stats.dto.WicketTakerDTO(" +

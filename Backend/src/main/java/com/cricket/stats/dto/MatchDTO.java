@@ -16,6 +16,7 @@ public class MatchDTO {
     private LocalDate matchDate;
     private String venue;
     private MatchFormat format;
+    private String stage;
 
     // Instead of full Team object, just names and IDs
     private Integer teamAId;

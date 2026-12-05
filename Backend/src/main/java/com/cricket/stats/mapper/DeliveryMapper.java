@@ -23,12 +23,10 @@ public class DeliveryMapper {
         dto.setExtrasType(delivery.getExtraType());
         dto.setWicketType(delivery.getWicketType());
 
-        // Match
         if (delivery.getMatch() != null) {
             dto.setMatchId(delivery.getMatch().getMatchId());
         }
 
-        // Players — just names, no nested objects
         if (delivery.getBatter() != null) {
             dto.setBatterId(delivery.getBatter().getId());
             dto.setBatterName(delivery.getBatter().getFullName());
@@ -44,6 +42,10 @@ public class DeliveryMapper {
         if (delivery.getPlayerDismissed() != null) {
             dto.setPlayerDismissedId(delivery.getPlayerDismissed().getId());
             dto.setPlayerDismissedName(delivery.getPlayerDismissed().getFullName());
+        }
+        if (delivery.getFielder() != null) {
+            dto.setFielderId(delivery.getFielder().getId());
+            dto.setFielderName(delivery.getFielder().getFullName());
         }
 
         return dto;

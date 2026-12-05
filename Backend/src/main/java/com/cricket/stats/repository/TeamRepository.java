@@ -2,84 +2,108 @@ package com.cricket.stats.repository;
 
 import com.cricket.stats.dto.TeamLeaderboardDTO;
 import com.cricket.stats.entity.Team;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
-import java.util.Optional;
-
 @Repository
 public interface TeamRepository extends JpaRepository<Team, Integer> {
 
+    String NON_SUPEROVER = "(m.format IS NULL OR m.format <> com.cricket.stats.entity.MatchFormat.SUPEROVER)";
+    String LEAGUE_STAGE = "(m.stage IS NULL OR LOWER(m.stage) = 'league')";
+
+    // True when a regulation tied match `m` has NO deciding SUPEROVER row on the same date between the same teams.
+    String UNDECIDED_TIE_OR_NR =
+            "(" + NON_SUPEROVER + " AND m.winner IS NULL AND (" +
+            "  m.resultType = com.cricket.stats.entity.ResultType.no_result OR (" +
+            "    m.resultType = com.cricket.stats.entity.ResultType.tie AND NOT EXISTS (" +
+            "      SELECT 1 FROM Match so WHERE so.format = com.cricket.stats.entity.MatchFormat.SUPEROVER " +
+            "      AND so.matchDate = m.matchDate AND so.winner IS NOT NULL " +
+            "      AND ((so.teamA.teamId = m.teamA.teamId AND so.teamB.teamId = m.teamB.teamId) " +
+            "        OR (so.teamA.teamId = m.teamB.teamId AND so.teamB.teamId = m.teamA.teamId))" +
+            "    )" +
+            "  )" +
+            "))";
+
+    // Counts regulation wins + SUPEROVER tie-breaker wins (where the regulation match had winner IS NULL).
+    String VALID_DECIDED_MATCH =
+            "(" + NON_SUPEROVER + " OR EXISTS (" +
+            "  SELECT 1 FROM Match reg WHERE reg.format <> com.cricket.stats.entity.MatchFormat.SUPEROVER " +
+            "  AND reg.matchDate = m.matchDate AND reg.winner IS NULL " +
+            "  AND ((reg.teamA.teamId = m.teamA.teamId AND reg.teamB.teamId = m.teamB.teamId) " +
+            "    OR (reg.teamA.teamId = m.teamB.teamId AND reg.teamB.teamId = m.teamA.teamId))" +
+            "))";
+
     // --- Derived Queries ---
 
-    // Find team by exact name
     Optional<Team> findByTeamName(String teamName);
 
-    // Search team by partial name
     List<Team> findByTeamNameContainingIgnoreCase(String name);
 
-    // Get all teams sorted alphabetically
     List<Team> findAllByOrderByTeamNameAsc();
-
 
     // --- JPQL Queries ---
 
-    // Get total matches played by a team (as team_a or team_b)
+    // Total regulation matches played by a team (SUPEROVER tie-breakers are part of the regulation fixture)
     @Query("SELECT COUNT(m) FROM Match m " +
-            "WHERE m.teamA.teamId = :teamId OR m.teamB.teamId = :teamId")
+            "WHERE " + NON_SUPEROVER + " " +
+            "AND (m.winner IS NOT NULL OR m.resultType IN (com.cricket.stats.entity.ResultType.tie, com.cricket.stats.entity.ResultType.no_result)) " +
+            "AND (m.teamA.teamId = :teamId OR m.teamB.teamId = :teamId)")
     Long countMatchesPlayedByTeam(@Param("teamId") Integer teamId);
 
-    // Get total matches won by a team
+    // Total matches won by a team (including tied matches won via SUPEROVER)
     @Query("SELECT COUNT(m) FROM Match m " +
-            "WHERE m.winner.teamId = :teamId")
+            "WHERE " + VALID_DECIDED_MATCH + " AND m.winner.teamId = :teamId")
     Long countMatchesWonByTeam(@Param("teamId") Integer teamId);
 
-    // Get all teams that played in a specific season
     @Query("SELECT DISTINCT t FROM Team t " +
             "JOIN Match m ON (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId) " +
             "WHERE m.season.year = :year " +
             "ORDER BY t.teamName ASC")
     List<Team> findTeamsBySeasonYear(@Param("year") Integer year);
 
-    // All-time leaderboard: wins, losses, matches played and points (2 per
-    // win) for every team that has played at least one match, sorted by
-    // points descending.
-    // NOTE: net run rate is not tracked anywhere in the schema (would need
-    // per-innings runs/overs aggregation), so it is left as 0.0 here as a
-    // placeholder.
+    // All-time leaderboard across all completed matches (including Super Over wins).
     @Query("SELECT new com.cricket.stats.dto.TeamLeaderboardDTO(" +
         "t.teamId, t.teamName, " +
-        "(SELECT COUNT(m1) FROM Match m1 WHERE m1.winner.teamId = t.teamId), " +
-        "(SELECT COUNT(m2) FROM Match m2 WHERE m2.winner IS NOT NULL " +
-        "   AND m2.winner.teamId <> t.teamId AND (m2.teamA.teamId = t.teamId OR m2.teamB.teamId = t.teamId)), " +
-        "(SELECT COUNT(m3) FROM Match m3 WHERE (m3.teamA.teamId = t.teamId OR m3.teamB.teamId = t.teamId)), " +
-        "(SELECT COUNT(m4) FROM Match m4 WHERE m4.winner.teamId = t.teamId) * 2L, " +
+        "(SELECT COUNT(m) FROM Match m WHERE " + VALID_DECIDED_MATCH + " AND m.winner.teamId = t.teamId), " +
+        "(SELECT COUNT(m) FROM Match m WHERE " + VALID_DECIDED_MATCH + " AND m.winner IS NOT NULL " +
+        "   AND m.winner.teamId <> t.teamId AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
+        "(SELECT COUNT(m) FROM Match m WHERE " + UNDECIDED_TIE_OR_NR + " " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
+        "(SELECT COUNT(m) FROM Match m WHERE " + NON_SUPEROVER + " " +
+        "   AND (m.winner IS NOT NULL OR m.resultType IN (com.cricket.stats.entity.ResultType.tie, com.cricket.stats.entity.ResultType.no_result)) " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
+        "(SELECT COUNT(m) FROM Match m WHERE " + VALID_DECIDED_MATCH + " AND m.winner.teamId = t.teamId) * 2L + " +
+        "(SELECT COUNT(m) FROM Match m WHERE " + UNDECIDED_TIE_OR_NR + " " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
         "0.0) " +
         "FROM Team t " +
-        "WHERE EXISTS (SELECT 1 FROM Match m5 WHERE (m5.teamA.teamId = t.teamId OR m5.teamB.teamId = t.teamId)) " +
-        "ORDER BY (SELECT COUNT(m6) FROM Match m6 WHERE m6.winner.teamId = t.teamId) DESC")
+        "WHERE EXISTS (SELECT 1 FROM Match m WHERE " + NON_SUPEROVER + " AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)) " +
+        "ORDER BY t.teamName ASC")
     List<TeamLeaderboardDTO> findAllTimeLeaderboard();
 
-    // Full leaderboard (wins/losses/matches/points) for a specific season.
-    // NOTE: net run rate is not tracked anywhere in the schema (would need
-    // per-innings runs/overs aggregation), so it is left as 0.0 here as a
-    // placeholder.
+    // Season points table: League-stage matches only (excludes Qualifier/Eliminator/Final playoffs),
+    // crediting Super Over winners with the 2 points and keeping Played at the regulation fixture count.
     @Query("SELECT new com.cricket.stats.dto.TeamLeaderboardDTO(" +
         "t.teamId, t.teamName, " +
-        "(SELECT COUNT(m1) FROM Match m1 WHERE m1.season.year = :year AND m1.winner.teamId = t.teamId), " +
-        "(SELECT COUNT(m2) FROM Match m2 WHERE m2.season.year = :year AND m2.winner IS NOT NULL " +
-        "   AND m2.winner.teamId <> t.teamId AND (m2.teamA.teamId = t.teamId OR m2.teamB.teamId = t.teamId)), " +
-        "(SELECT COUNT(m3) FROM Match m3 WHERE m3.season.year = :year " +
-        "   AND (m3.teamA.teamId = t.teamId OR m3.teamB.teamId = t.teamId)), " +
-        "(SELECT COUNT(m4) FROM Match m4 WHERE m4.season.year = :year AND m4.winner.teamId = t.teamId) * 2L, " +
+        "(SELECT COUNT(m) FROM Match m WHERE m.season.year = :year AND " + LEAGUE_STAGE + " AND " + VALID_DECIDED_MATCH + " AND m.winner.teamId = t.teamId), " +
+        "(SELECT COUNT(m) FROM Match m WHERE m.season.year = :year AND " + LEAGUE_STAGE + " AND " + VALID_DECIDED_MATCH + " AND m.winner IS NOT NULL " +
+        "   AND m.winner.teamId <> t.teamId AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
+        "(SELECT COUNT(m) FROM Match m WHERE m.season.year = :year AND " + LEAGUE_STAGE + " AND " + UNDECIDED_TIE_OR_NR + " " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
+        "(SELECT COUNT(m) FROM Match m WHERE m.season.year = :year AND " + LEAGUE_STAGE + " AND " + NON_SUPEROVER + " " +
+        "   AND (m.winner IS NOT NULL OR m.resultType IN (com.cricket.stats.entity.ResultType.tie, com.cricket.stats.entity.ResultType.no_result)) " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
+        "(SELECT COUNT(m) FROM Match m WHERE m.season.year = :year AND " + LEAGUE_STAGE + " AND " + VALID_DECIDED_MATCH + " AND m.winner.teamId = t.teamId) * 2L + " +
+        "(SELECT COUNT(m) FROM Match m WHERE m.season.year = :year AND " + LEAGUE_STAGE + " AND " + UNDECIDED_TIE_OR_NR + " " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)), " +
         "0.0) " +
         "FROM Team t " +
-        "WHERE EXISTS (SELECT 1 FROM Match m5 WHERE m5.season.year = :year " +
-        "   AND (m5.teamA.teamId = t.teamId OR m5.teamB.teamId = t.teamId)) " +
-        "ORDER BY (SELECT COUNT(m6) FROM Match m6 WHERE m6.season.year = :year AND m6.winner.teamId = t.teamId) * 2L DESC")
+        "WHERE EXISTS (SELECT 1 FROM Match m WHERE m.season.year = :year AND " + NON_SUPEROVER + " " +
+        "   AND (m.teamA.teamId = t.teamId OR m.teamB.teamId = t.teamId)) " +
+        "ORDER BY t.teamName ASC")
     List<TeamLeaderboardDTO> findTeamLeaderboardBySeason(@Param("year") Integer year);
-
 }

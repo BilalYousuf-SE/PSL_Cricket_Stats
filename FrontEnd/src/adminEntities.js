@@ -16,6 +16,7 @@ const BOWLING_STYLE_OPTIONS = [
   { value: 'LeftArmWristSpin', label: 'Left-arm wrist spin' },
 ];
 const FORMAT_OPTIONS = ['T20', 'ODI', 'Test', 'SUPEROVER'];
+const STAGE_OPTIONS = ['League', 'Qualifier', 'Eliminator', 'Semi-Final', 'Final'];
 const TOSS_OPTIONS = ['bat', 'bowl'];
 const RESULT_TYPE_OPTIONS = ['runs', 'wickets', 'tie', 'no_result'];
 
@@ -50,13 +51,14 @@ export const ENTITIES = [
   {
     k: 'matches', l: 'Matches', p: '/matches', id: 'matchId',
     cols: [
-      ['matchId', 'ID'], ['matchDate', 'Date'], ['teamAName', 'Team A'],
+      ['matchId', 'ID'], ['matchDate', 'Date'], ['stage', 'Stage'], ['teamAName', 'Team A'],
       ['teamBName', 'Team B'], ['venue', 'Venue'], ['winnerName', 'Winner'],
     ],
     f: [
       F('matchDate', 'date', 1),
       F('venue', 'text', 1),
       F('format', 'select', 1, { options: FORMAT_OPTIONS }),
+      F('stage', 'select', 0, { options: STAGE_OPTIONS }),
       F('teamAId', 'select', 1, { optionsFrom: 'teams' }),
       F('teamBId', 'select', 1, { optionsFrom: 'teams' }),
       F('seasonId', 'select', 1, { optionsFrom: 'seasons' }),
@@ -93,7 +95,7 @@ export const MATCH_ENTITIES = [
   {
     k: 'batting', l: 'Batting', p: (m) => `/matches/${m}/batting-scorecard`, id: 'playerId',
     cols: [
-      ['playerId', 'Player ID'], ['playerName', 'Player'], ['runs', 'Runs'],
+      ['playerId', 'Player ID'], ['playerName', 'Player'], ['outDescription', 'Dismissal'], ['runs', 'Runs'],
       ['ballsFaced', 'Balls'], ['fours', '4s'], ['sixes', '6s'], ['isOut', 'Out'],
     ],
     readOnly: true,
@@ -135,12 +137,12 @@ export const MATCH_ENTITIES = [
     k: 'deliveries', l: 'Deliveries', p: (m) => `/matches/${m}/deliveries`, id: 'deliveryId',
     cols: [
       ['deliveryId', 'ID'], ['innings', 'Inn'], ['overNum', 'Over'], ['ballNum', 'Ball'],
-      ['batterName', 'Batter'], ['bowlerName', 'Bowler'], ['runsBatter', 'Runs'], ['wicketType', 'Wicket'],
+      ['batterName', 'Batter'], ['bowlerName', 'Bowler'], ['runsBatter', 'Runs'],
+      ['wicketType', 'Wicket'], ['fielderName', 'Fielder'],
     ],
     // batterId/nonStrikerId/bowlerId/playerDismissedId are scoped to this
-    // match's squad (refData.squad), not the whole player table — far
-    // easier to pick the right person from ~22 names than from everyone
-    // who's ever played.
+    // match's squad (refData.squad); fielderId puts squad members first and
+    // appends remaining players so substitute fielders can also be selected.
     f: [
       F('innings', 'number', 1),
       F('overNum', 'number', 1),
@@ -153,6 +155,17 @@ export const MATCH_ENTITIES = [
       F('extraType', 'text'),
       F('wicketType', 'text'),
       F('playerDismissedId', 'select', 0, { optionsFrom: 'squad' }),
+      F('fielderId', 'select', 0, {
+        optionsFrom: 'squad',
+        getOptions: (_values, refs) => {
+          const squad = refs?.squad || [];
+          const seen = new Set(squad.map((s) => String(s.value)));
+          const subs = (refs?.players || [])
+            .filter((p) => !seen.has(String(p.value)))
+            .map((p) => ({ value: p.value, label: `${p.label} (sub)` }));
+          return [...squad, ...subs];
+        },
+      }),
     ],
     resolveInitial: (row) => ({ extraType: row.extrasType ?? '' }),
   },

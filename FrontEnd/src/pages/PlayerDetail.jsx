@@ -5,25 +5,15 @@ import Loading from '../components/Loading.jsx';
 import { ErrorState, EmptyState } from '../components/ErrorState.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { pick, playerName, toArray } from '../fields.js';
+import {
+  computeBattingAverage,
+  computeBowlingAverage,
+  computeBowlingEconomy,
+  computeBowlingStrikeRate,
+  computeStrikeRate,
+} from '../playerStats.js';
 import { AnimatedNumber, Reveal, StickyHeader, useScrolledPast } from '../motion.jsx';
 import '../motion.css';
-
-// BattingStatsDTO/BowlingStatsDTO give raw totals but no pre-computed
-// average/strike-rate/economy — derived here since balls/overs data is
-// only available at career-total granularity.
-function computeBattingAverage(batting) {
-  const runs = pick(batting, ['totalRuns'], null);
-  const innings = pick(batting, ['innings'], null);
-  if (runs == null || !innings) return '—';
-  return (runs / innings).toFixed(2);
-}
-
-function computeStrikeRate(batting) {
-  const runs = pick(batting, ['totalRuns'], null);
-  const balls = pick(batting, ['totalBallsFaced'], null);
-  if (runs == null || !balls) return '—';
-  return ((runs / balls) * 100).toFixed(2);
-}
 
 // PlayerMatchDTO has no "opponent"/"result" field directly — both are
 // derived from teamAName/teamBName/winnerName relative to playerTeam.
@@ -36,8 +26,12 @@ function opponentOf(m) {
 
 function resultFor(m) {
   const winner = pick(m, ['winnerName'], null);
+  const resultType = String(pick(m, ['resultType'], '')).toLowerCase();
   const playerTeam = pick(m, ['playerTeam']);
-  if (!winner) return { label: 'No result', cls: '' };
+  if (!winner || String(winner).toLowerCase() === 'no result') {
+    if (resultType === 'tie') return { label: 'Tied', cls: '' };
+    return { label: 'No result', cls: '' };
+  }
   if (winner === playerTeam) return { label: 'Won', cls: 'win' };
   return { label: 'Lost', cls: 'loss' };
 }
@@ -178,6 +172,10 @@ export default function PlayerDetail() {
                     <span className="stat-label">Innings</span>
                   </div>
                   <div className="stat-cell">
+                    <span className="stat-num"><AnimatedNumber value={pick(batting, ['notOuts'])} /></span>
+                    <span className="stat-label">Not outs</span>
+                  </div>
+                  <div className="stat-cell">
                     <span className="stat-num"><AnimatedNumber value={pick(batting, ['highestScore'])} /></span>
                     <span className="stat-label">Highest score</span>
                   </div>
@@ -195,7 +193,7 @@ export default function PlayerDetail() {
                   </div>
                   <div className="stat-cell">
                     <span className="stat-num">{computeBattingAverage(batting)}</span>
-                    <span className="stat-label">Avg (runs/innings)</span>
+                    <span className="stat-label">Batting avg</span>
                   </div>
                 </div>
               </div>
@@ -214,6 +212,10 @@ export default function PlayerDetail() {
                     <span className="stat-label">Innings</span>
                   </div>
                   <div className="stat-cell">
+                    <span className="stat-num">{pick(bowling, ['overs'])}</span>
+                    <span className="stat-label">Overs</span>
+                  </div>
+                  <div className="stat-cell">
                     <span className="stat-num"><AnimatedNumber value={pick(bowling, ['totalMaidens'])} /></span>
                     <span className="stat-label">Maidens</span>
                   </div>
@@ -222,8 +224,20 @@ export default function PlayerDetail() {
                     <span className="stat-label">Runs conceded</span>
                   </div>
                   <div className="stat-cell">
-                    <span className="stat-num">{pick(bowling, ['bestWickets'])}</span>
-                    <span className="stat-label">Best (single innings)</span>
+                    <span className="stat-num">{computeBowlingEconomy(bowling)}</span>
+                    <span className="stat-label">Economy</span>
+                  </div>
+                  <div className="stat-cell">
+                    <span className="stat-num">{computeBowlingAverage(bowling)}</span>
+                    <span className="stat-label">Bowling avg</span>
+                  </div>
+                  <div className="stat-cell">
+                    <span className="stat-num">{computeBowlingStrikeRate(bowling)}</span>
+                    <span className="stat-label">Strike rate</span>
+                  </div>
+                  <div className="stat-cell">
+                    <span className="stat-num">{pick(bowling, ['bestFigures', 'bestWickets'])}</span>
+                    <span className="stat-label">Best figures</span>
                   </div>
                 </div>
               </div>

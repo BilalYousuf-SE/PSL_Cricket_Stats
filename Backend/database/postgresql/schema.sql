@@ -20,7 +20,8 @@ CREATE TABLE public.deliveries (
     bowler_id bigint,
     match_id integer,
     non_striker_id bigint,
-    player_dismissed_id bigint
+    player_dismissed_id bigint,
+    fielder_id bigint
 );
 
 
@@ -63,6 +64,7 @@ CREATE TABLE public.matches (
     team_b_id integer,
     toss_winner_id integer,
     winner_id integer,
+    stage character varying(20),
     CONSTRAINT matches_format_check CHECK (((format)::text = ANY ((ARRAY['T20'::character varying, 'ODI'::character varying, 'Test'::character varying, 'SUPEROVER'::character varying])::text[]))),
     CONSTRAINT matches_result_type_check CHECK (((result_type)::text = ANY ((ARRAY['runs'::character varying, 'wickets'::character varying, 'tie'::character varying, 'no_result'::character varying])::text[]))),
     CONSTRAINT matches_toss_decision_check CHECK (((toss_decision)::text = ANY ((ARRAY['bat'::character varying, 'bowl'::character varying])::text[])))
@@ -348,6 +350,9 @@ ALTER TABLE ONLY public.deliveries
 
 ALTER TABLE ONLY public.deliveries
     ADD CONSTRAINT fkkyplyrq20r446q98h25impe74 FOREIGN KEY (bowler_id) REFERENCES public.player(id);
+
+ALTER TABLE ONLY public.deliveries
+    ADD CONSTRAINT fkmmg43xacojq8u4090ig2qwpcp FOREIGN KEY (fielder_id) REFERENCES public.player(id);
 
 
 

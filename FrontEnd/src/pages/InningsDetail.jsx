@@ -63,8 +63,16 @@ export default function InningsDetail({ type }) {
                       label: 'Notes',
                       render: (r) => {
                         const wicket = pick(r, ['wicketType'], null);
+                        const fielder = pick(r, ['fielderName'], null);
                         const extra = pick(r, ['extrasType'], null);
-                        if (wicket) return <span className="pill loss">{wicket}{!isBatting && ` — ${pick(r, ['playerDismissedName'], '')}`}</span>;
+                        if (wicket) {
+                          const detail = [
+                            wicket,
+                            !isBatting ? pick(r, ['playerDismissedName'], null) : null,
+                            fielder ? `(${fielder})` : null,
+                          ].filter(Boolean).join(' — ');
+                          return <span className="pill loss">{detail}</span>;
+                        }
                         if (extra) return <span className="pill">{extra}</span>;
                         return <span className="subtle">—</span>;
                       },
@@ -80,29 +88,58 @@ export default function InningsDetail({ type }) {
   );
 }
 
+function norm(value) {
+  return String(value || '').toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function formatHowOut(d) {
+  const wicket = pick(d, ['wicketType'], null);
+  if (!wicket) return 'Not out';
+  const kind = norm(wicket);
+  const bowler = pick(d, ['bowlerName'], null);
+  const fielder = pick(d, ['fielderName'], null);
+  if (kind === 'caughtandbowled' || kind === 'caught&bowled' || (kind === 'caught' && fielder && fielder === bowler)) {
+    return bowler ? `c & b ${bowler}` : wicket;
+  }
+  if (kind === 'caught') return fielder && bowler ? `c ${fielder} b ${bowler}` : bowler ? `c ? b ${bowler}` : wicket;
+  if (kind === 'stumped') return fielder && bowler ? `st ${fielder} b ${bowler}` : bowler ? `st b ${bowler}` : wicket;
+  if (kind === 'bowled') return bowler ? `b ${bowler}` : wicket;
+  if (kind === 'lbw') return bowler ? `lbw b ${bowler}` : wicket;
+  if (kind === 'hitwicket') return bowler ? `hit wicket b ${bowler}` : wicket;
+  if (kind === 'runout') return fielder ? `run out (${fielder})` : 'run out';
+  return wicket;
+}
+
 function battingStats(list, playerName) {
   const totalRuns = list.reduce((sum, d) => sum + (Number(pick(d, ['runsBatter'], 0)) || 0), 0);
-  const ballsFaced = list.filter((d) => !String(pick(d, ['extrasType'], '')).toUpperCase().includes('WIDE')).length;
+  const ballsFaced = list.filter((d) => !norm(pick(d, ['extrasType'], '')).includes('wide')).length;
   const dismissalBall = list.find((d) => pick(d, ['wicketType'], null) && pick(d, ['playerDismissedName']) === playerName);
 
   return [
     { label: 'Runs', value: totalRuns, animate: true },
     { label: 'Balls faced', value: ballsFaced, animate: true },
-    { label: 'How out', value: dismissalBall ? pick(dismissalBall, ['wicketType']) : 'Not out' },
+    { label: 'How out', value: dismissalBall ? formatHowOut(dismissalBall) : 'Not out' },
   ];
 }
 
 function bowlingStats(list) {
-  const runsConceded = list.reduce((sum, d) => sum + (Number(pick(d, ['totalRuns'], 0)) || 0), 0);
+  const runsConceded = list.reduce((sum, d) => {
+    const extra = norm(pick(d, ['extrasType'], ''));
+    const batterRuns = Number(pick(d, ['runsBatter'], 0)) || 0;
+    const extraRuns = extra.includes('wide') || extra.includes('noball') ? (Number(pick(d, ['runsExtras'], 0)) || 0) : 0;
+    return sum + batterRuns + extraRuns;
+  }, 0);
   const legalBalls = list.filter((d) => {
-    const extra = String(pick(d, ['extrasType'], '')).toUpperCase();
-    return !extra.includes('WIDE') && !extra.includes('NO BALL') && !extra.includes('NOBALL');
+    const extra = norm(pick(d, ['extrasType'], ''));
+    return !extra.includes('wide') && !extra.includes('noball');
   }).length;
   const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
   const wickets = list.filter((d) => {
-    const wt = pick(d, ['wicketType'], null);
-    // run outs aren't credited to the bowler
-    return wt && !String(wt).toUpperCase().includes('RUN OUT') && !String(wt).toUpperCase().includes('RUNOUT');
+    const kind = norm(pick(d, ['wicketType'], ''));
+    const extra = norm(pick(d, ['extrasType'], ''));
+    if (!kind || extra.includes('noball')) return false;
+    if (kind === 'stumped' || kind === 'hitwicket') return true;
+    return !extra.includes('wide') && ['bowled', 'caught', 'caughtandbowled', 'caught&bowled', 'lbw'].includes(kind);
   }).length;
 
   return [

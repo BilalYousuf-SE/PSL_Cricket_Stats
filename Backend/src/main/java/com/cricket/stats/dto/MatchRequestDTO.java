@@ -18,6 +18,8 @@ public class MatchRequestDTO {
     private String venue;
     @NotNull
     private MatchFormat format;
+    @Size(max = 20)
+    private String stage;
     @NotNull
     private Integer teamAId;
     @NotNull

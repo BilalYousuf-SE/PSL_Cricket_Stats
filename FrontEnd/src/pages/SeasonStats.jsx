@@ -154,7 +154,18 @@ export default function SeasonStats() {
                     { key: 'played', label: 'Played', align: 'right', render: (r) => pick(r, ['matchesPlayed']) },
                     { key: 'wins', label: 'Wins', align: 'right', render: (r) => pick(r, ['wins']) },
                     { key: 'losses', label: 'Losses', align: 'right', render: (r) => pick(r, ['losses']) },
+                    { key: 'nr', label: 'NR/Tie', align: 'right', render: (r) => pick(r, ['tiedOrNoResult'], 0) },
                     { key: 'points', label: 'Points', align: 'right', render: (r) => pick(r, ['points']) },
+                    {
+                      key: 'nrr',
+                      label: 'NRR',
+                      align: 'right',
+                      render: (r) => {
+                        const nrr = Number(pick(r, ['netRunRate'], 0));
+                        if (!Number.isFinite(nrr)) return '—';
+                        return `${nrr > 0 ? '+' : ''}${nrr.toFixed(3)}`;
+                      },
+                    },
                   ]}
                 />
               )}
@@ -279,6 +290,7 @@ export default function SeasonStats() {
                   onRowClick={(row) => navigate(`/matches/${matchId(row)}`)}
                   columns={[
                     { key: 'date', label: 'Date', render: (r) => pick(r, ['matchDate']) },
+                    { key: 'stage', label: 'Stage', render: (r) => pick(r, ['stage']) },
                     { key: 'format', label: 'Format', render: (r) => <span className="pill">{pick(r, ['format'])}</span> },
                     { key: 'teams', label: 'Fixture', render: (r) => `${pick(r, ['teamAName'])} vs ${pick(r, ['teamBName'])}` },
                     { key: 'venue', label: 'Venue', render: (r) => pick(r, ['venue']) },

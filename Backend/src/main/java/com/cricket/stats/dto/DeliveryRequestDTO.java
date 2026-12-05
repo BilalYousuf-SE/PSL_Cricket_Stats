@@ -1,7 +1,7 @@
 package com.cricket.stats.dto;
 
-import lombok.Data;
 import jakarta.validation.constraints.*;
+import lombok.Data;
 
 @Data
 public class DeliveryRequestDTO {
@@ -23,4 +23,5 @@ public class DeliveryRequestDTO {
     private String extraType;
     private String wicketType;
     private Long playerDismissedId; // nullable
+    private Long fielderId;         // nullable (caught, stumped, run out)
 }

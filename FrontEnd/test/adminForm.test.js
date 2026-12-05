@@ -13,16 +13,27 @@ test('converts foreign keys and runs to numbers while retaining booleans', () =>
   assert.deepEqual(serializeForm(fields, { batterId: '12', runsBatter: '0', isPlaying: false }), { batterId: 12, runsBatter: 0, isPlaying: false });
 });
 
-test('delivery edit retains player IDs even when players share a name', () => {
+test('delivery edit retains player IDs including fielderId and substitute fielders', () => {
   const entity = MATCH_ENTITIES.find((entry) => entry.k === 'deliveries');
-  const row = { batterId: 12, nonStrikerId: 14, bowlerId: 16, playerDismissedId: 14, extrasType: 'no_ball' };
+  const row = { batterId: 12, nonStrikerId: 14, bowlerId: 16, playerDismissedId: 14, fielderId: 99, extrasType: 'no_ball' };
   const values = { ...row, ...entity.resolveInitial(row) };
   const result = serializeForm(entity.f, values);
   assert.equal(result.batterId, 12);
   assert.equal(result.nonStrikerId, 14);
   assert.equal(result.bowlerId, 16);
   assert.equal(result.playerDismissedId, 14);
+  assert.equal(result.fielderId, 99);
   assert.equal(result.extraType, 'no_ball');
+
+  const fielderField = entity.f.find((f) => f.n === 'fielderId');
+  const opts = fielderField.getOptions({}, {
+    squad: [{ value: 16, label: 'RP Meredith' }],
+    players: [{ value: 16, label: 'RP Meredith' }, { value: 99, label: 'Mohammad Azab' }],
+  });
+  assert.deepEqual(opts, [
+    { value: 16, label: 'RP Meredith' },
+    { value: 99, label: 'Mohammad Azab (sub)' },
+  ]);
 });
 
 test('derived scorecards expose no write forms', () => {

@@ -8,6 +8,7 @@ public class DeliveryDTO {
     private Long nonStrikerId;
     private Long bowlerId;
     private Long playerDismissedId;
+    private Long fielderId;
     private Long deliveryId;
     private Integer matchId;
     private Integer innings;
@@ -26,4 +27,5 @@ public class DeliveryDTO {
     private String extrasType;
     private String wicketType;
     private String playerDismissedName;
+    private String fielderName;
 }

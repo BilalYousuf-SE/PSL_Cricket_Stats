@@ -3,6 +3,7 @@ package com.cricket.stats.repository;
 import com.cricket.stats.entity.MatchSquad;
 import com.cricket.stats.ID.MatchSquadId;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -11,6 +12,10 @@ import java.util.List;
 
 @Repository
 public interface MatchSquadRepository extends JpaRepository<MatchSquad, MatchSquadId> {
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM MatchSquad ms WHERE ms.match.matchId = :matchId")
+    void deleteByMatchId(@Param("matchId") Integer matchId);
 
     // --- Derived Queries ---
 

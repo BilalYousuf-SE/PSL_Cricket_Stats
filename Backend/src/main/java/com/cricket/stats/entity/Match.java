@@ -28,6 +28,9 @@ public class Match {
     @Column(name = "format", length = 10)
     private MatchFormat format;
 
+    @Column(name = "stage", length = 20)
+    private String stage;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "team_a_id")
     private Team teamA;

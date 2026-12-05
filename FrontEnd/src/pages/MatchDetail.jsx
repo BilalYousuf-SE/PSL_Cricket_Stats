@@ -27,6 +27,10 @@ function SummaryTab({ match }) {
           <span className="stat-label">Format</span>
         </div>
         <div className="stat-cell">
+          <span className="stat-num">{pick(match, ['stage'])}</span>
+          <span className="stat-label">Stage</span>
+        </div>
+        <div className="stat-cell">
           <span className="stat-num">{pick(match, ['matchDate'])}</span>
           <span className="stat-label">Date</span>
         </div>
@@ -255,9 +259,10 @@ function ScorecardTab({ match, squad, battingRows, bowlingRows, extrasRows, matc
       {innings.map((inn, idx) => {
         const battingRowsForInnings = battingFor(inn.battingTeamId);
         const bowlingRowsForInnings = bowlingFor(inn.bowlingTeamId);
-        const totalRuns = battingRowsForInnings.reduce((sum, r) => sum + (Number(pick(r, ['runs'], 0)) || 0), 0);
-        const totalWickets = battingRowsForInnings.filter((r) => pick(r, ['isOut'], false) === true).length;
         const extrasEntry = extrasFor(inn.inningsNumber);
+        const extrasTotal = Number(pick(extrasEntry, ['totalExtras'], 0)) || 0;
+        const totalRuns = battingRowsForInnings.reduce((sum, r) => sum + (Number(pick(r, ['runs'], 0)) || 0), 0) + extrasTotal;
+        const totalWickets = battingRowsForInnings.filter((r) => pick(r, ['isOut'], false) === true).length;
 
         return (
           <div className="innings-block" key={idx}>
@@ -374,11 +379,19 @@ function DeliveriesTab({ data, match }) {
                   <div className={`over-collapse ${isOpen ? 'open' : ''}`}>
                     <div className="over-collapse-inner">
                       <div className="ball-list">
-                        {balls.map((d, i) => (
-                          <span key={i} className={ballClass(d)} style={{ '--i': i }} title={pick(d, ['bowlerName'], '')}>
-                            {ballLabel(d)}
-                          </span>
-                        ))}
+                        {balls.map((d, i) => {
+                          const fielder = pick(d, ['fielderName'], null);
+                          const dismissed = pick(d, ['playerDismissedName'], null);
+                          const wt = pick(d, ['wicketType'], null);
+                          const tip = wt
+                            ? `${pick(d, ['bowlerName'], '')} — ${wt}${dismissed ? `: ${dismissed}` : ''}${fielder ? ` (${fielder})` : ''}`
+                            : pick(d, ['bowlerName'], '');
+                          return (
+                            <span key={i} className={ballClass(d)} style={{ '--i': i }} title={tip}>
+                              {ballLabel(d)}
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -438,7 +451,10 @@ export default function MatchDetail() {
             {pick(match, ['teamAName'])} vs {pick(match, ['teamBName'])}
           </h1>
           <p className="page-subtitle">
-            {pick(match, ['format'])} · {pick(match, ['venue'])} · {pick(match, ['matchDate'])}
+            {pick(match, ['format'])}
+            {pick(match, ['stage'], null) ? ` · ${pick(match, ['stage'])}` : ''}
+            {' · '}
+            {pick(match, ['venue'])} · {pick(match, ['matchDate'])}
           </p>
           <div ref={heroEndRef} />
 

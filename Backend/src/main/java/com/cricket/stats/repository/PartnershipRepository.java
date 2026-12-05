@@ -7,10 +7,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PartnershipRepository extends JpaRepository<Partnership, Long> {
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Partnership p WHERE p.match.matchId = :matchId")
+    void deleteByMatchId(@Param("matchId") Integer matchId);
     @Override
     @EntityGraph(attributePaths = {"match", "match.season", "batter1", "batter2"})
     Optional<Partnership> findById(Long id);

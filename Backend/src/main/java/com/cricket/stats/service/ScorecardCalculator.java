@@ -17,12 +17,23 @@ import org.springframework.stereotype.Component;
 /** Calculates match/player aggregates without performing database writes. */
 @Component
 public class ScorecardCalculator {
-    private static final Set<String> BOWLER_WICKETS = Set.of(
-            "bowled", "caught", "caughtandbowled", "caught&bowled", "lbw", "stumped", "hitwicket");
+    // Credited to the bowler on any delivery except a no-ball.
+    private static final Set<String> BOWLER_WICKETS_ANY_BALL = Set.of("stumped", "hitwicket");
+    // Credited to the bowler only on a legal delivery (impossible off a wide or no-ball).
+    private static final Set<String> BOWLER_WICKETS_LEGAL_BALL = Set.of(
+            "bowled", "caught", "caughtandbowled", "caught&bowled", "lbw");
 
     public List<ScorecardBatter> batting(Match match, List<Delivery> deliveries) {
         Map<Long, Batting> players = new LinkedHashMap<>();
         for (Delivery delivery : deliveries) {
+            // Register the striker first, then the non-striker, so an opener who starts at
+            // the non-striker's end keeps his batting position.
+            if (delivery.getBatter() != null) {
+                players.computeIfAbsent(delivery.getBatter().getId(), id -> new Batting(delivery.getBatter()));
+            }
+            if (delivery.getNonStriker() != null) {
+                players.computeIfAbsent(delivery.getNonStriker().getId(), id -> new Batting(delivery.getNonStriker()));
+            }
             if (delivery.getBatter() != null) {
                 Batting stats = players.computeIfAbsent(delivery.getBatter().getId(),
                         id -> new Batting(delivery.getBatter()));
@@ -37,7 +48,7 @@ public class ScorecardCalculator {
                     && !normalized(delivery.getWicketType()).equals("retiredhurt")
                     && delivery.getPlayerDismissed() != null) {
                 players.computeIfAbsent(delivery.getPlayerDismissed().getId(),
-                        id -> new Batting(delivery.getPlayerDismissed())).dismissal = delivery.getWicketType();
+                        id -> new Batting(delivery.getPlayerDismissed())).dismissal = formatDismissal(delivery);
             }
         }
         int position = 1;
@@ -64,12 +75,16 @@ public class ScorecardCalculator {
             Bowling stats = players.computeIfAbsent(delivery.getBowler().getId(),
                     id -> new Bowling(delivery.getBowler()));
             String extra = normalized(delivery.getExtraType());
-            boolean legal = !isWide(delivery) && !extra.contains("noball");
+            boolean wide = isWide(delivery);
+            boolean noBall = extra.contains("noball");
+            boolean legal = !wide && !noBall;
+            // Only wides and no-balls are charged to the bowler; byes, leg-byes and
+            // penalty runs are not.
             int charged = runs(delivery.getRunsBatter())
-                    + (extra.contains("bye") ? 0 : runs(delivery.getRunsExtras()));
+                    + (wide || noBall ? runs(delivery.getRunsExtras()) : 0);
             stats.runs += charged;
             if (legal) stats.balls++;
-            if (BOWLER_WICKETS.contains(normalized(delivery.getWicketType()))) stats.wickets++;
+            if (isBowlerWicket(delivery, legal, noBall)) stats.wickets++;
             Over over = stats.overs.computeIfAbsent(
                     new OverKey(delivery.getInnings(), delivery.getOverNum()), key -> new Over());
             over.runs += charged;
@@ -90,6 +105,63 @@ public class ScorecardCalculator {
                             .divide(BigDecimal.valueOf(stats.balls), 2, RoundingMode.HALF_UP));
             return row;
         }).toList();
+    }
+
+    /**
+     * Same rule as MatchupRepository's bowler_wicket column: the striker must be the batter
+     * dismissed (or the dismissed player is unrecorded), never off a no-ball, and
+     * bowled/caught/lbw only off a legal delivery.
+     */
+    static boolean isBowlerWicket(Delivery delivery, boolean legal, boolean noBall) {
+        String wicket = normalized(delivery.getWicketType());
+        if (wicket.isEmpty() || noBall) return false;
+        Player dismissed = delivery.getPlayerDismissed();
+        if (dismissed != null && delivery.getBatter() != null
+                && !dismissed.getId().equals(delivery.getBatter().getId())) return false;
+        return BOWLER_WICKETS_ANY_BALL.contains(wicket)
+                || (legal && BOWLER_WICKETS_LEGAL_BALL.contains(wicket));
+    }
+
+    /**
+     * Builds standard cricket scorecard dismissal text (e.g. "c Azam Khan b RP Meredith",
+     * "st Mohammad Rizwan b Usama Mir", "c & b Shadab Khan", "run out (SA Abbott)") while
+     * falling back to the raw wicketType when player names are absent.
+     */
+    static String formatDismissal(Delivery delivery) {
+        String raw = delivery.getWicketType();
+        String kind = normalized(raw);
+        String bowlerName = displayName(delivery.getBowler());
+        String fielderName = displayName(delivery.getFielder());
+        boolean sameFielderAndBowler = delivery.getFielder() != null && delivery.getBowler() != null
+                && java.util.Objects.equals(delivery.getFielder().getId(), delivery.getBowler().getId());
+
+        return switch (kind) {
+            case "caughtandbowled", "caught&bowled" -> bowlerName != null ? "c & b " + bowlerName : raw;
+            case "caught" -> {
+                if (sameFielderAndBowler && bowlerName != null) yield "c & b " + bowlerName;
+                if (fielderName != null && bowlerName != null) yield "c " + fielderName + " b " + bowlerName;
+                if (bowlerName != null) yield "c ? b " + bowlerName;
+                yield raw;
+            }
+            case "stumped" -> {
+                if (fielderName != null && bowlerName != null) yield "st " + fielderName + " b " + bowlerName;
+                if (bowlerName != null) yield "st b " + bowlerName;
+                yield raw;
+            }
+            case "bowled" -> bowlerName != null ? "b " + bowlerName : raw;
+            case "lbw" -> bowlerName != null ? "lbw b " + bowlerName : raw;
+            case "hitwicket" -> bowlerName != null ? "hit wicket b " + bowlerName : raw;
+            case "runout" -> fielderName != null ? "run out (" + fielderName + ")" : "run out";
+            default -> raw;
+        };
+    }
+
+    private static String displayName(Player player) {
+        if (player == null) return null;
+        if (player.getFullName() != null && !player.getFullName().isBlank()) return player.getFullName().trim();
+        String combined = (java.util.Objects.toString(player.getFirstName(), "") + " "
+                + java.util.Objects.toString(player.getLastName(), "")).trim();
+        return combined.isEmpty() ? null : combined;
     }
 
     private static boolean isWide(Delivery delivery) {

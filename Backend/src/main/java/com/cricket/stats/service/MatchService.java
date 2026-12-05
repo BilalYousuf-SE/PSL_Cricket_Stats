@@ -26,6 +26,7 @@ import com.cricket.stats.mapper.ScorecardBowlerMapper;
 import com.cricket.stats.repository.DeliveryRepository;
 import com.cricket.stats.repository.MatchRepository;
 import com.cricket.stats.repository.MatchSquadRepository;
+import com.cricket.stats.repository.PartnershipRepository;
 import com.cricket.stats.repository.PlayerRepository;
 import com.cricket.stats.repository.ScorecardBatterRepository;
 import com.cricket.stats.repository.ScorecardBowlerRepository;
@@ -52,6 +53,7 @@ public class MatchService {
     private final ScorecardBatterRepository batterRepository;
     private final ScorecardBowlerRepository bowlerRepository;
     private final DeliveryRepository deliveryRepository;
+    private final PartnershipRepository partnershipRepository;
     private final TeamRepository teamRepository;
     private final SeasonRepository seasonRepository;
     private final PlayerRepository playerRepository;
@@ -183,6 +185,11 @@ public class MatchService {
         if (!matchRepository.existsById(id)) {
             throw new ResponseStatusException(NOT_FOUND, "Match not found");
         }
+        deliveryRepository.deleteByMatchId(id);
+        partnershipRepository.deleteByMatchId(id);
+        batterRepository.deleteByMatchId(id);
+        bowlerRepository.deleteByMatchId(id);
+        matchSquadRepository.deleteByMatchId(id);
         matchRepository.deleteById(id);
     }
 
@@ -190,6 +197,7 @@ public class MatchService {
         match.setMatchDate(request.getMatchDate());
         match.setVenue(request.getVenue());
         match.setFormat(request.getFormat());
+        match.setStage(request.getStage() == null || request.getStage().isBlank() ? null : request.getStage().trim());
         match.setTossDecision(request.getTossDecision());
         match.setResultMargin(request.getResultMargin());
         match.setResultType(request.getResultType());
@@ -369,6 +377,12 @@ public class MatchService {
                     .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Dismissed player not found")));
         } else {
             delivery.setPlayerDismissed(null);
+        }
+        if (request.getFielderId() != null) {
+            delivery.setFielder(playerRepository.findById(request.getFielderId())
+                    .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Fielder not found")));
+        } else {
+            delivery.setFielder(null);
         }
     }
 

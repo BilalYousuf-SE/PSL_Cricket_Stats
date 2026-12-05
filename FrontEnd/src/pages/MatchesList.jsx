@@ -37,7 +37,6 @@ export default function MatchesList() {
   // unwraps that case too — see fields.js.
   const { data, loading, error, reload } = useApi(endpoint, [endpoint]);
   const matches = toArray(data);
-  console.log('MATCHES DEBUG', { data, loading, error, matches });
 
   return (
     <div>
@@ -87,6 +86,7 @@ export default function MatchesList() {
               columns={[
                 { key: 'date', label: 'Date', render: (r) => pick(r, ['matchDate']) },
                 { key: 'format', label: 'Format', render: (r) => <span className="pill">{pick(r, ['format'])}</span> },
+                { key: 'stage', label: 'Stage', render: (r) => pick(r, ['stage']) },
                 { key: 'teams', label: 'Fixture', render: (r) => `${pick(r, ['teamAName'])} vs ${pick(r, ['teamBName'])}` },
                 { key: 'venue', label: 'Venue', render: (r) => pick(r, ['venue']) },
                 { key: 'result', label: 'Result', render: (r) => resultText(r) },

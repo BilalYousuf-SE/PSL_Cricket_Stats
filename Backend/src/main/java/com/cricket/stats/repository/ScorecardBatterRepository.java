@@ -47,23 +47,21 @@ public interface ScorecardBatterRepository extends JpaRepository<ScorecardBatter
             "ORDER BY sb.battingPosition ASC")
     List<ScorecardBatter> findByMatchIdWithDetails(@Param("matchId") Integer matchId);
 
-    // Get career batting stats for a player
-    @Query("SELECT new com.cricket.stats.dto.BattingStatsDTO(" +
-            "SUM(sb.runs), SUM(sb.ballsFaced), SUM(sb.fours), " +
-            "SUM(sb.sixes), MAX(sb.runs), COUNT(sb)) " +
-            "FROM ScorecardBatter sb " +
-            "WHERE sb.player.id = :playerId")
-    BattingStatsDTO getCareerBattingStats(@Param("playerId") Long playerId);
-
-    // Get batting stats for a player in a specific season
-    @Query("SELECT new com.cricket.stats.dto.BattingStatsDTO(" +
-            "SUM(sb.runs), SUM(sb.ballsFaced), SUM(sb.fours), " +
-            "SUM(sb.sixes), MAX(sb.runs), COUNT(sb)) " +
-            "FROM ScorecardBatter sb " +
+    @Query("SELECT sb FROM ScorecardBatter sb " +
             "JOIN sb.match m " +
             "WHERE sb.player.id = :playerId AND m.season.year = :year")
-    BattingStatsDTO getBattingStatsBySeason(@Param("playerId") Long playerId,
-                                            @Param("year") Integer year);
+    List<ScorecardBatter> findByPlayerIdAndSeasonYear(@Param("playerId") Long playerId,
+                                                      @Param("year") Integer year);
+
+    // Get career batting stats for a player (average uses dismissals, not innings)
+    default BattingStatsDTO getCareerBattingStats(Long playerId) {
+        return BattingStatsDTO.from(findByPlayerId(playerId));
+    }
+
+    // Get batting stats for a player in a specific season
+    default BattingStatsDTO getBattingStatsBySeason(Long playerId, Integer year) {
+        return BattingStatsDTO.from(findByPlayerIdAndSeasonYear(playerId, year));
+    }
 
     // Get top run scorers in a season
     @Query("SELECT new com.cricket.stats.dto.RunScorerDTO(" +
