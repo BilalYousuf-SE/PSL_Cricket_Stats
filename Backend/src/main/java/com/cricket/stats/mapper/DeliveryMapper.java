@@ -21,6 +21,19 @@ public class DeliveryMapper {
         dto.setTotalRuns(runsBatter + runsExtras);
 
         dto.setExtrasType(delivery.getExtraType());
+        dto.setRunsWide(delivery.getRunsWide() != null ? delivery.getRunsWide() : 0);
+        dto.setRunsNoball(delivery.getRunsNoball() != null ? delivery.getRunsNoball() : 0);
+        dto.setRunsBye(delivery.getRunsBye() != null ? delivery.getRunsBye() : 0);
+        dto.setRunsLegbye(delivery.getRunsLegbye() != null ? delivery.getRunsLegbye() : 0);
+        dto.setRunsPenalty(delivery.getRunsPenalty() != null ? delivery.getRunsPenalty() : 0);
+        dto.setIsLegalBall(delivery.getIsLegalBall() != null ? delivery.getIsLegalBall() : Boolean.TRUE);
+        dto.setIsNonBoundary(Boolean.TRUE.equals(delivery.getIsNonBoundary()));
+        if (delivery.getReviewByTeam() != null) {
+            dto.setReviewByTeamId(delivery.getReviewByTeam().getTeamId());
+            dto.setReviewByTeamName(delivery.getReviewByTeam().getTeamName());
+        }
+        dto.setReviewDecision(delivery.getReviewDecision());
+        dto.setReviewUmpiresCall(delivery.getReviewUmpiresCall());
         dto.setWicketType(delivery.getWicketType());
 
         if (delivery.getMatch() != null) {

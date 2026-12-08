@@ -40,8 +40,9 @@ public class ScorecardCalculator {
                 int runs = runs(delivery.getRunsBatter());
                 stats.runs += runs;
                 if (!isWide(delivery)) stats.balls++;
-                if (runs == 4) stats.fours++;
-                if (runs == 6) stats.sixes++;
+                boolean nonBoundary = Boolean.TRUE.equals(delivery.getIsNonBoundary());
+                if (runs == 4 && !nonBoundary) stats.fours++;
+                if (runs == 6 && !nonBoundary) stats.sixes++;
             }
             // A run-out can dismiss the non-striker, even before they face a ball.
             if (!normalized(delivery.getWicketType()).isEmpty()
@@ -74,14 +75,12 @@ public class ScorecardCalculator {
             if (delivery.getBowler() == null) continue;
             Bowling stats = players.computeIfAbsent(delivery.getBowler().getId(),
                     id -> new Bowling(delivery.getBowler()));
-            String extra = normalized(delivery.getExtraType());
             boolean wide = isWide(delivery);
-            boolean noBall = extra.contains("noball");
+            boolean noBall = isNoBall(delivery);
             boolean legal = !wide && !noBall;
             // Only wides and no-balls are charged to the bowler; byes, leg-byes and
-            // penalty runs are not.
-            int charged = runs(delivery.getRunsBatter())
-                    + (wide || noBall ? runs(delivery.getRunsExtras()) : 0);
+            // penalty runs are not (including combo deliveries like no-ball + leg-byes).
+            int charged = runs(delivery.getRunsBatter()) + bowlerChargedExtras(delivery, wide, noBall);
             stats.runs += charged;
             if (legal) stats.balls++;
             if (isBowlerWicket(delivery, legal, noBall)) stats.wickets++;
@@ -165,7 +164,20 @@ public class ScorecardCalculator {
     }
 
     private static boolean isWide(Delivery delivery) {
-        return normalized(delivery.getExtraType()).contains("wide");
+        return runs(delivery.getRunsWide()) > 0 || normalized(delivery.getExtraType()).contains("wide");
+    }
+
+    private static boolean isNoBall(Delivery delivery) {
+        return runs(delivery.getRunsNoball()) > 0 || normalized(delivery.getExtraType()).contains("noball");
+    }
+
+    private static int bowlerChargedExtras(Delivery delivery, boolean wide, boolean noBall) {
+        int breakdownSum = runs(delivery.getRunsWide()) + runs(delivery.getRunsNoball())
+                + runs(delivery.getRunsBye()) + runs(delivery.getRunsLegbye()) + runs(delivery.getRunsPenalty());
+        if (breakdownSum > 0) {
+            return runs(delivery.getRunsWide()) + runs(delivery.getRunsNoball());
+        }
+        return (wide || noBall) ? runs(delivery.getRunsExtras()) : 0;
     }
 
     private static String normalized(String value) {

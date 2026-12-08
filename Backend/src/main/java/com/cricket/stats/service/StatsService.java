@@ -42,7 +42,10 @@ public class StatsService {
                    d.innings,
                    MAX(ms.team_id) AS squad_batting_team_id,
                    SUM(COALESCE(d.runs_batter, 0) + COALESCE(d.runs_extras, 0)) AS runs,
-                   SUM(CASE WHEN LOWER(COALESCE(d.extra_type, '')) LIKE '%wide%'
+                   SUM(CASE WHEN COALESCE(d.is_legal_ball, TRUE) = FALSE
+                              OR COALESCE(d.runs_wide, 0) > 0
+                              OR COALESCE(d.runs_noball, 0) > 0
+                              OR LOWER(COALESCE(d.extra_type, '')) LIKE '%wide%'
                               OR REPLACE(REPLACE(REPLACE(LOWER(COALESCE(d.extra_type, '')), ' ', ''), '_', ''), '-', '') LIKE '%noball%'
                             THEN 0 ELSE 1 END) AS legal_balls,
                    SUM(CASE WHEN d.wicket_type IS NOT NULL AND TRIM(d.wicket_type) <> ''

@@ -25,6 +25,19 @@ public class DeliveryDTO {
     private Integer totalRuns;
 
     private String extrasType;
+    private Integer runsWide;
+    private Integer runsNoball;
+    private Integer runsBye;
+    private Integer runsLegbye;
+    private Integer runsPenalty;
+    private Boolean isLegalBall;
+    private Boolean isNonBoundary;
+
+    private Integer reviewByTeamId;
+    private String reviewByTeamName;
+    private String reviewDecision;
+    private Boolean reviewUmpiresCall;
+
     private String wicketType;
     private String playerDismissedName;
     private String fielderName;

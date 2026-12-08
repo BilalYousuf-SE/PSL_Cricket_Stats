@@ -39,13 +39,18 @@ public class MatchupRepository {
             COUNT(DISTINCT CASE WHEN match_id IS NOT NULL AND innings IS NOT NULL
                                THEN CONCAT(match_id, ':', innings) END) AS innings_count,
             SUM(runs_batter) AS runs, SUM(ball_faced) AS balls_faced,
-            SUM(legal_ball) AS legal_balls, SUM(CASE WHEN runs_batter = 4 THEN 1 ELSE 0 END) AS fours,
-            SUM(CASE WHEN runs_batter = 6 THEN 1 ELSE 0 END) AS sixes,
+            SUM(legal_ball) AS legal_balls,
+            SUM(CASE WHEN runs_batter = 4 AND is_non_boundary = FALSE THEN 1 ELSE 0 END) AS fours,
+            SUM(CASE WHEN runs_batter = 6 AND is_non_boundary = FALSE THEN 1 ELSE 0 END) AS sixes,
             SUM(CASE WHEN legal_ball = 1 AND runs_batter + runs_extras = 0 THEN 1 ELSE 0 END) AS dot_balls,
             SUM(bowler_wicket) AS dismissals,
             SUM(CASE WHEN wicket_kind = 'runout' AND player_dismissed_id = batter_id THEN 1 ELSE 0 END) AS run_outs,
-            SUM(runs_batter + CASE WHEN extra_kind LIKE '%wide%' OR extra_kind LIKE '%noball%'
-                                  THEN runs_extras ELSE 0 END) AS runs_conceded
+            SUM(runs_batter + CASE
+                                WHEN (runs_wide + runs_noball + runs_bye + runs_legbye + runs_penalty) > 0
+                                  THEN runs_wide + runs_noball
+                                WHEN extra_kind LIKE '%wide%' OR extra_kind LIKE '%noball%'
+                                  THEN runs_extras
+                                ELSE 0 END) AS runs_conceded
             """;
 
     private String source(MatchupFilterDTO filter, MapSqlParameterSource params,
@@ -90,6 +95,12 @@ public class MatchupRepository {
                   SELECT d.match_id, d.batter_id, d.bowler_id, d.innings, d.player_dismissed_id,
                          COALESCE(d.runs_batter, 0) AS runs_batter,
                          COALESCE(d.runs_extras, 0) AS runs_extras,
+                         COALESCE(d.runs_wide, 0) AS runs_wide,
+                         COALESCE(d.runs_noball, 0) AS runs_noball,
+                         COALESCE(d.runs_bye, 0) AS runs_bye,
+                         COALESCE(d.runs_legbye, 0) AS runs_legbye,
+                         COALESCE(d.runs_penalty, 0) AS runs_penalty,
+                         COALESCE(d.is_non_boundary, FALSE) AS is_non_boundary,
                          %s AS extra_kind,
                          %s AS wicket_kind,
                          m.match_date, s.season_year, m.venue, m.team_a_id, m.team_b_id
@@ -99,15 +110,15 @@ public class MatchupRepository {
                 """.formatted(normalized("d.extra_type"), normalized("d.wicket_type")) + where + """
                 ), encounters AS (
                   SELECT normalized.*,
-                         CASE WHEN extra_kind LIKE '%wide%' THEN 0 ELSE 1 END AS ball_faced,
-                         CASE WHEN extra_kind LIKE '%wide%' OR extra_kind LIKE '%noball%'
+                         CASE WHEN runs_wide > 0 OR extra_kind LIKE '%wide%' THEN 0 ELSE 1 END AS ball_faced,
+                         CASE WHEN runs_wide > 0 OR runs_noball > 0 OR extra_kind LIKE '%wide%' OR extra_kind LIKE '%noball%'
                               THEN 0 ELSE 1 END AS legal_ball,
                          -- Keep in sync with ScorecardCalculator.isBowlerWicket.
                          CASE WHEN (player_dismissed_id IS NULL OR player_dismissed_id = batter_id)
-                              AND extra_kind NOT LIKE '%noball%'
+                              AND runs_noball = 0 AND extra_kind NOT LIKE '%noball%'
                               AND (wicket_kind IN ('stumped', 'hitwicket') OR
                                    (wicket_kind IN ('bowled', 'caught', 'caughtandbowled', 'caught&bowled', 'lbw')
-                                    AND extra_kind NOT LIKE '%wide%'))
+                                    AND runs_wide = 0 AND extra_kind NOT LIKE '%wide%'))
                               THEN 1 ELSE 0 END AS bowler_wicket
                   FROM normalized
                 )

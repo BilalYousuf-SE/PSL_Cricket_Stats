@@ -50,6 +50,37 @@ public class Delivery {
     @Column(name = "extra_type", length = 50)
     private String extraType;
 
+    @Column(name = "runs_wide")
+    private Integer runsWide = 0;
+
+    @Column(name = "runs_noball")
+    private Integer runsNoball = 0;
+
+    @Column(name = "runs_bye")
+    private Integer runsBye = 0;
+
+    @Column(name = "runs_legbye")
+    private Integer runsLegbye = 0;
+
+    @Column(name = "runs_penalty")
+    private Integer runsPenalty = 0;
+
+    @Column(name = "is_legal_ball")
+    private Boolean isLegalBall = true;
+
+    @Column(name = "is_non_boundary")
+    private Boolean isNonBoundary = false;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "review_by_team_id")
+    private Team reviewByTeam;
+
+    @Column(name = "review_decision", length = 30)
+    private String reviewDecision;
+
+    @Column(name = "review_umpires_call")
+    private Boolean reviewUmpiresCall;
+
     @Column(name = "wicket_type", length = 50)
     private String wicketType;
 

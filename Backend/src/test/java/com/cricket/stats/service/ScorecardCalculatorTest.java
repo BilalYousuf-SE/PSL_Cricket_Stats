@@ -125,6 +125,32 @@ class ScorecardCalculatorTest {
                 .containsExactly("c Azam Khan b RP Meredith", "c & b RP Meredith", "run out (Azam Khan)");
     }
 
+    @Test
+    void comboNoballAndLegbyesOnlyChargesNoballToBowler() {
+        Delivery combo = ball(1, "noballs", null, 0, 5);
+        combo.setRunsNoball(1);
+        combo.setRunsLegbye(4);
+        combo.setIsLegalBall(false);
+
+        List<ScorecardBowler> bowling = calculator.bowling(match, List.of(combo));
+        assertThat(bowling).hasSize(1);
+        assertThat(bowling.get(0).getRunsConceded()).isEqualTo(1);
+        assertThat(bowling.get(0).getOversBowled()).isEqualByComparingTo("0.0");
+    }
+
+    @Test
+    void nonBoundaryFourCountsRunsButNotFours() {
+        Delivery allRunFour = ball(1, null, null, 4, 0);
+        allRunFour.setIsNonBoundary(true);
+        Delivery realFour = ball(2, null, null, 4, 0);
+        realFour.setIsNonBoundary(false);
+
+        List<ScorecardBatter> batting = calculator.batting(match, List.of(allRunFour, realFour));
+        assertThat(batting).hasSize(1);
+        assertThat(batting.get(0).getRuns()).isEqualTo(8);
+        assertThat(batting.get(0).getFours()).isEqualTo(1);
+    }
+
     private Player namedPlayer(long id, String fullName) {
         Player p = player(id);
         p.setFullName(fullName);

@@ -154,11 +154,23 @@ public class MatchService {
                 .collect(java.util.stream.Collectors.groupingBy(DeliveryDTO::getInnings));
         return innings.entrySet().stream().map(entry -> {
             long total = entry.getValue().stream().mapToLong(DeliveryDTO::getRunsExtras).sum();
-            Map<String, Long> byType = entry.getValue().stream()
-                    .filter(ball -> ball.getExtrasType() != null && !ball.getExtrasType().isBlank()
-                            && ball.getRunsExtras() > 0)
-                    .collect(java.util.stream.Collectors.groupingBy(DeliveryDTO::getExtrasType,
-                            java.util.stream.Collectors.summingLong(DeliveryDTO::getRunsExtras)));
+            Map<String, Long> byType = new java.util.LinkedHashMap<>();
+            for (DeliveryDTO ball : entry.getValue()) {
+                int w = ball.getRunsWide() != null ? ball.getRunsWide() : 0;
+                int nb = ball.getRunsNoball() != null ? ball.getRunsNoball() : 0;
+                int b = ball.getRunsBye() != null ? ball.getRunsBye() : 0;
+                int lb = ball.getRunsLegbye() != null ? ball.getRunsLegbye() : 0;
+                int pen = ball.getRunsPenalty() != null ? ball.getRunsPenalty() : 0;
+                if (w + nb + b + lb + pen > 0) {
+                    if (w > 0) byType.merge("wides", (long) w, Long::sum);
+                    if (nb > 0) byType.merge("noballs", (long) nb, Long::sum);
+                    if (b > 0) byType.merge("byes", (long) b, Long::sum);
+                    if (lb > 0) byType.merge("legbyes", (long) lb, Long::sum);
+                    if (pen > 0) byType.merge("penalty", (long) pen, Long::sum);
+                } else if (ball.getExtrasType() != null && !ball.getExtrasType().isBlank() && ball.getRunsExtras() > 0) {
+                    byType.merge(ball.getExtrasType(), (long) ball.getRunsExtras(), Long::sum);
+                }
+            }
             return new InningsExtrasDTO(entry.getKey(), total, byType);
         }).sorted(java.util.Comparator.comparing(InningsExtrasDTO::getInnings)).toList();
     }
@@ -350,8 +362,49 @@ public class MatchService {
         delivery.setOverNum(request.getOverNum());
         delivery.setBallNum(request.getBallNum());
         delivery.setRunsBatter(request.getRunsBatter() == null ? 0 : request.getRunsBatter());
-        delivery.setRunsExtras(request.getRunsExtras() == null ? 0 : request.getRunsExtras());
-        delivery.setExtraType(request.getExtraType());
+        int w = request.getRunsWide() != null ? request.getRunsWide() : 0;
+        int nb = request.getRunsNoball() != null ? request.getRunsNoball() : 0;
+        int b = request.getRunsBye() != null ? request.getRunsBye() : 0;
+        int lb = request.getRunsLegbye() != null ? request.getRunsLegbye() : 0;
+        int pen = request.getRunsPenalty() != null ? request.getRunsPenalty() : 0;
+        boolean hasBreakdown = request.getRunsWide() != null || request.getRunsNoball() != null
+                || request.getRunsBye() != null || request.getRunsLegbye() != null || request.getRunsPenalty() != null;
+
+        int extras = request.getRunsExtras() == null ? (w + nb + b + lb + pen) : request.getRunsExtras();
+        String extraType = request.getExtraType();
+        if (!hasBreakdown && extraType != null && extras > 0) {
+            String norm = extraType.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]+", "");
+            if (norm.contains("wide")) w = extras;
+            else if (norm.contains("noball")) nb = extras;
+            else if (norm.equals("bye") || norm.equals("byes")) b = extras;
+            else if (norm.equals("legbye") || norm.equals("legbyes")) lb = extras;
+            else if (norm.contains("penalty")) pen = extras;
+        } else if (hasBreakdown && (extraType == null || extraType.isBlank())) {
+            if (nb > 0) extraType = "noballs";
+            else if (w > 0) extraType = "wides";
+            else if (lb > 0) extraType = "legbyes";
+            else if (b > 0) extraType = "byes";
+            else if (pen > 0) extraType = "penalty";
+        }
+        delivery.setRunsExtras(extras);
+        delivery.setExtraType(extraType);
+        delivery.setRunsWide(w);
+        delivery.setRunsNoball(nb);
+        delivery.setRunsBye(b);
+        delivery.setRunsLegbye(lb);
+        delivery.setRunsPenalty(pen);
+        String normExtra = extraType == null ? "" : extraType.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]+", "");
+        delivery.setIsLegalBall(w == 0 && nb == 0 && !normExtra.contains("wide") && !normExtra.contains("noball"));
+        delivery.setIsNonBoundary(Boolean.TRUE.equals(request.getIsNonBoundary()));
+        if (request.getReviewByTeamId() != null) {
+            delivery.setReviewByTeam(teamRepository.findById(request.getReviewByTeamId())
+                    .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Review team not found")));
+        } else {
+            delivery.setReviewByTeam(null);
+        }
+        delivery.setReviewDecision(request.getReviewDecision() == null || request.getReviewDecision().isBlank()
+                ? null : request.getReviewDecision().trim());
+        delivery.setReviewUmpiresCall(request.getReviewUmpiresCall());
         delivery.setWicketType(request.getWicketType());
 
         if (request.getBatterId() != null) {
